@@ -30,7 +30,9 @@ interface PersistedDatabase {
   provenance: DataProvenance;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'spendwise_data')
+  : path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'spendwise_store.json');
 
 export class SpendWiseStore {

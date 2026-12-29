@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 import { SpendWiseStore } from './server/db/store.ts';
 import { predictForCreator } from './server/ml/engine.ts';
+import { callMlServicePredict, checkMlServiceHealth } from './server/ml/client.ts';
 import { DEFAULT_WEIGHTS, orchestrateCampaign } from './server/agents/orchestrator.ts';
 import {
   generateGroundedExplanation,
@@ -80,6 +81,19 @@ const retrainSchema = z.object({
   ridgeLambda: z.number().min(0.1).max(10).optional(),
 });
 
+const mlPredictSchema = z.object({
+  category: z.string().min(2).max(64),
+  format: z.enum(['Reel', 'Short Video', 'Carousel', 'Static Post']),
+  is_sponsored: z.union([z.literal(0), z.literal(1)]).default(1),
+  followers_at_post: z.number().positive().max(100000000),
+  prior_avg_views_4: z.number().positive().max(100000000),
+  prior_avg_eng_rate_4: z.number().positive().max(1),
+  prior_views_cv_4: z.number().min(0).max(5).optional(),
+  posting_freq_per_week: z.number().positive().max(50),
+  days_since_last_post: z.number().min(0).max(365),
+  topic_momentum_at_post: z.number().min(0).max(1),
+});
+
 // Helper: wrap async handlers cleanly
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void> | void) =>
@@ -91,14 +105,33 @@ const wrap =
 
 app.get(
   '/api/health',
-  wrap((_req, res) => {
+  wrap(async (_req, res) => {
+    const mlService = await checkMlServiceHealth();
     res.json({
       status: 'ok',
       modelVersionId: store.bundle.version.id,
       geminiConfigured: isGeminiConfigured(),
       datasetVersion: store.db.provenance.datasetVersion,
       isDemoMode: true,
+      mlService,
     });
+  })
+);
+
+app.post(
+  '/api/ml/predict',
+  wrap(async (req, res) => {
+    const parsed = mlPredictSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid prediction payload.', details: parsed.error.flatten() });
+      return;
+    }
+    const result = await callMlServicePredict(parsed.data);
+    if (result.status !== 200 || !result.data) {
+      res.status(result.status).json({ error: result.error ?? 'ML service prediction unavailable.' });
+      return;
+    }
+    res.json(result.data);
   })
 );
 
@@ -696,21 +729,28 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Unexpected server error while processing your request.' });
 });
 
-async function start() {
-  const isProd = process.env.NODE_ENV === 'production';
-  const distDir = path.resolve(process.cwd(), 'dist');
+const isVercel = Boolean(process.env.VERCEL);
+const isProd = process.env.NODE_ENV === 'production' || isVercel;
+const distDir = path.resolve(process.cwd(), 'dist');
 
+if (isProd && fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) {
+      next();
+      return;
+    }
+    res.sendFile(path.resolve(distDir, 'index.html'));
+  });
+}
+
+async function start() {
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
-    });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
@@ -720,4 +760,8 @@ async function start() {
   });
 }
 
-start();
+if (!isVercel) {
+  start();
+}
+
+export default app;
