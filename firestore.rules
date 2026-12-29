@@ -1,0 +1,415 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerId(ownerId) {
+      return isVerifiedUser() && ownerId == request.auth.uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function ownsCampaign(campaignId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/campaigns/$(campaignId))
+        && get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWorkspace(data, ownerId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceName', 'organization', 'managerRole',
+          'defaultBudget', 'demoModeNoticeAcknowledged', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceName', 'organization', 'managerRole',
+          'defaultBudget', 'demoModeNoticeAcknowledged', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == ownerId && data.ownerId == request.auth.uid
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 120
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 120
+        && data.managerRole is string && data.managerRole.size() >= 1 && data.managerRole.size() <= 80
+        && data.defaultBudget is number && data.defaultBudget >= 50000 && data.defaultBudget <= 50000000
+        && data.demoModeNoticeAcknowledged is bool
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCampaign(data, campaignId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'brandName', 'status',
+          'totalBudget', 'totalSpend', 'remainingBudget',
+          'expectedViewsAdjusted', 'expectedEngagements',
+          'modelVersionId', 'datasetVersion', 'isDemoMode',
+          'selectedCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'brandName', 'status',
+          'totalBudget', 'totalSpend', 'remainingBudget',
+          'expectedViewsRaw', 'expectedViewsAdjusted', 'overlapDiscountPct',
+          'expectedViewsLow', 'expectedViewsHigh', 'expectedEngagements',
+          'blendedEngagementRate', 'blendedCpv', 'blendedCpe',
+          'modelVersionId', 'datasetVersion', 'isDemoMode',
+          'overallConfidence', 'executiveSummary', 'rawBrief',
+          'primaryObjective', 'targetAudience', 'geography', 'productFocus',
+          'selectedCount', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == campaignId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 120
+        && data.status in ['Draft', 'In Review', 'Approved']
+        && data.totalBudget is number && data.totalBudget >= 50000 && data.totalBudget <= 50000000
+        && data.totalSpend is number && data.totalSpend >= 0 && data.totalSpend <= data.totalBudget
+        && data.remainingBudget is number && data.remainingBudget >= 0 && data.remainingBudget <= data.totalBudget
+        && (!('expectedViewsRaw' in data) || (data.expectedViewsRaw is number && data.expectedViewsRaw >= 0))
+        && data.expectedViewsAdjusted is number && data.expectedViewsAdjusted >= 0
+        && (!('overlapDiscountPct' in data) || (data.overlapDiscountPct is number && data.overlapDiscountPct >= 0 && data.overlapDiscountPct <= 50))
+        && (!('expectedViewsLow' in data) || (data.expectedViewsLow is number && data.expectedViewsLow >= 0))
+        && (!('expectedViewsHigh' in data) || (data.expectedViewsHigh is number && data.expectedViewsHigh >= 0))
+        && data.expectedEngagements is number && data.expectedEngagements >= 0
+        && (!('blendedEngagementRate' in data) || (data.blendedEngagementRate is number && data.blendedEngagementRate >= 0 && data.blendedEngagementRate <= 1))
+        && (!('blendedCpv' in data) || (data.blendedCpv is number && data.blendedCpv >= 0))
+        && (!('blendedCpe' in data) || (data.blendedCpe is number && data.blendedCpe >= 0))
+        && data.modelVersionId is string && data.modelVersionId.size() >= 1 && data.modelVersionId.size() <= 64
+        && data.datasetVersion is string && data.datasetVersion.size() >= 1 && data.datasetVersion.size() <= 64
+        && data.isDemoMode is bool
+        && (!('overallConfidence' in data) || data.overallConfidence in ['High', 'Moderate', 'Low'])
+        && (!('executiveSummary' in data) || (data.executiveSummary is string && data.executiveSummary.size() <= 2000))
+        && (!('rawBrief' in data) || (data.rawBrief is string && data.rawBrief.size() <= 2500))
+        && (!('primaryObjective' in data) || (data.primaryObjective is string && data.primaryObjective.size() <= 80))
+        && (!('targetAudience' in data) || (data.targetAudience is string && data.targetAudience.size() <= 200))
+        && (!('geography' in data) || (data.geography is string && data.geography.size() <= 160))
+        && (!('productFocus' in data) || (data.productFocus is string && data.productFocus.size() <= 200))
+        && data.selectedCount is int && data.selectedCount >= 0 && data.selectedCount <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAllocation(data, campaignId, creatorId) {
+      return data.keys().hasAll([
+          'creatorId', 'ownerId', 'campaignId', 'primaryCategory', 'tier',
+          'posts', 'totalSpend', 'expectedViewsAdjusted', 'expectedEngagements',
+          'auditRiskLevel', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'creatorId', 'ownerId', 'campaignId', 'cohortLabel', 'primaryCategory',
+          'tier', 'followers', 'posts', 'simulatedFeePerPost', 'totalSpend',
+          'budgetSharePct', 'expectedViewsAdjusted', 'expectedViewsLow',
+          'expectedViewsHigh', 'expectedEngagements', 'expectedEngRate',
+          'cpvInr', 'cpeInr', 'auditRiskLevel', 'anomalyScore',
+          'trendAlignmentPct', 'decisionConfidence', 'agentAgreement', 'updatedAt'
+        ])
+        && data.creatorId is string && data.creatorId == creatorId && isValidId(data.creatorId)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.campaignId is string && data.campaignId == campaignId && isValidId(data.campaignId)
+        && data.primaryCategory is string && data.primaryCategory.size() >= 1 && data.primaryCategory.size() <= 64
+        && data.tier in ['Emerging', 'Mid-Tier', 'Macro']
+        && data.posts is int && data.posts >= 1 && data.posts <= 10
+        && data.totalSpend is number && data.totalSpend >= 0 && data.totalSpend <= 50000000
+        && data.expectedViewsAdjusted is number && data.expectedViewsAdjusted >= 0
+        && data.expectedEngagements is number && data.expectedEngagements >= 0
+        && data.auditRiskLevel in ['Low', 'Moderate', 'Elevated']
+        && (!('cohortLabel' in data) || (data.cohortLabel is string && data.cohortLabel.size() <= 160))
+        && (!('followers' in data) || (data.followers is number && data.followers >= 0))
+        && (!('simulatedFeePerPost' in data) || (data.simulatedFeePerPost is number && data.simulatedFeePerPost >= 0))
+        && (!('budgetSharePct' in data) || (data.budgetSharePct is number && data.budgetSharePct >= 0 && data.budgetSharePct <= 100))
+        && (!('expectedViewsLow' in data) || (data.expectedViewsLow is number && data.expectedViewsLow >= 0))
+        && (!('expectedViewsHigh' in data) || (data.expectedViewsHigh is number && data.expectedViewsHigh >= 0))
+        && (!('expectedEngRate' in data) || (data.expectedEngRate is number && data.expectedEngRate >= 0 && data.expectedEngRate <= 1))
+        && (!('cpvInr' in data) || (data.cpvInr is number && data.cpvInr >= 0))
+        && (!('cpeInr' in data) || (data.cpeInr is number && data.cpeInr >= 0))
+        && (!('anomalyScore' in data) || (data.anomalyScore is number && data.anomalyScore >= 0 && data.anomalyScore <= 1))
+        && (!('trendAlignmentPct' in data) || (data.trendAlignmentPct is number && data.trendAlignmentPct >= 0 && data.trendAlignmentPct <= 100))
+        && (!('decisionConfidence' in data) || data.decisionConfidence in ['High', 'Moderate', 'Low'])
+        && (!('agentAgreement' in data) || (data.agentAgreement is string && data.agentAgreement.size() <= 64))
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAudit(data, campaignId, creatorId) {
+      return data.keys().hasAll([
+          'creatorId', 'ownerId', 'campaignId', 'anomalyScore',
+          'riskLevel', 'brandSuitabilityScore', 'humanVerificationRecommended', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'creatorId', 'ownerId', 'campaignId', 'anomalyScore', 'riskLevel',
+          'brandSuitabilityScore', 'dataCompletenessPct', 'summary',
+          'humanVerificationRecommended', 'updatedAt'
+        ])
+        && data.creatorId is string && data.creatorId == creatorId && isValidId(data.creatorId)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.campaignId is string && data.campaignId == campaignId && isValidId(data.campaignId)
+        && data.anomalyScore is number && data.anomalyScore >= 0 && data.anomalyScore <= 1
+        && data.riskLevel in ['Low', 'Moderate', 'Elevated']
+        && data.brandSuitabilityScore is number && data.brandSuitabilityScore >= 0 && data.brandSuitabilityScore <= 100
+        && (!('dataCompletenessPct' in data) || (data.dataCompletenessPct is number && data.dataCompletenessPct >= 0 && data.dataCompletenessPct <= 100))
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 600))
+        && data.humanVerificationRecommended is bool
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidRevision(data, campaignId, revisionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'campaignId', 'revisionNumber', 'instruction',
+          'interpretedAction', 'previousBudget', 'newBudget', 'modelVersionId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'campaignId', 'revisionNumber', 'instruction',
+          'interpretedAction', 'previousBudget', 'newBudget', 'previousViews',
+          'newViews', 'previousEngagements', 'newEngagements',
+          'narrativeResponse', 'modelVersionId', 'createdAt'
+        ])
+        && data.id is string && data.id == revisionId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.campaignId is string && data.campaignId == campaignId && isValidId(data.campaignId)
+        && data.revisionNumber is int && data.revisionNumber >= 1
+        && data.instruction is string && data.instruction.size() <= 1200
+        && data.interpretedAction is string && data.interpretedAction.size() <= 600
+        && data.previousBudget is number && data.previousBudget >= 0
+        && data.newBudget is number && data.newBudget >= 0
+        && (!('previousViews' in data) || (data.previousViews is number && data.previousViews >= 0))
+        && (!('newViews' in data) || (data.newViews is number && data.newViews >= 0))
+        && (!('previousEngagements' in data) || (data.previousEngagements is number && data.previousEngagements >= 0))
+        && (!('newEngagements' in data) || (data.newEngagements is number && data.newEngagements >= 0))
+        && (!('narrativeResponse' in data) || (data.narrativeResponse is string && data.narrativeResponse.size() <= 2000))
+        && data.modelVersionId is string && data.modelVersionId.size() <= 64
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidApproval(data, campaignId, approvalId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'campaignId', 'approvedBy', 'decision',
+          'approvedBudget', 'selectedCreatorCount', 'modelVersionId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'campaignId', 'approvedBy', 'role', 'decision',
+          'note', 'approvedBudget', 'selectedCreatorCount', 'modelVersionId', 'createdAt'
+        ])
+        && data.id is string && data.id == approvalId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.campaignId is string && data.campaignId == campaignId && isValidId(data.campaignId)
+        && data.approvedBy is string && data.approvedBy.size() >= 1 && data.approvedBy.size() <= 120
+        && (!('role' in data) || (data.role is string && data.role.size() <= 80))
+        && data.decision in ['Approved', 'Changes Requested']
+        && (!('note' in data) || (data.note is string && data.note.size() <= 800))
+        && data.approvedBudget is number && data.approvedBudget >= 0
+        && data.selectedCreatorCount is int && data.selectedCreatorCount >= 0
+        && data.modelVersionId is string && data.modelVersionId.size() <= 64
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidCreatorSnapshot(data, docId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'creatorId', 'primaryCategory', 'tier',
+          'followers', 'simulatedFeePerPost', 'expectedViews', 'isSynthetic', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'creatorId', 'cohortLabel', 'primaryCategory',
+          'tier', 'region', 'followers', 'simulatedFeePerPost', 'isFeeSimulated',
+          'recentAvgViews', 'recentAvgEngagementRate', 'expectedViews',
+          'expectedEngagementRate', 'expectedViewsLow', 'expectedViewsHigh',
+          'modelVersionId', 'isSynthetic', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.creatorId is string && isValidId(data.creatorId)
+        && data.primaryCategory is string && data.primaryCategory.size() <= 64
+        && data.tier in ['Emerging', 'Mid-Tier', 'Macro']
+        && data.followers is number && data.followers >= 0
+        && data.simulatedFeePerPost is number && data.simulatedFeePerPost >= 0
+        && data.expectedViews is number && data.expectedViews >= 0
+        && data.isSynthetic is bool
+        && (!('cohortLabel' in data) || (data.cohortLabel is string && data.cohortLabel.size() <= 160))
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && (!('isFeeSimulated' in data) || data.isFeeSimulated is bool)
+        && (!('recentAvgViews' in data) || (data.recentAvgViews is number && data.recentAvgViews >= 0))
+        && (!('recentAvgEngagementRate' in data) || (data.recentAvgEngagementRate is number && data.recentAvgEngagementRate >= 0 && data.recentAvgEngagementRate <= 1))
+        && (!('expectedEngagementRate' in data) || (data.expectedEngagementRate is number && data.expectedEngagementRate >= 0 && data.expectedEngagementRate <= 1))
+        && (!('expectedViewsLow' in data) || (data.expectedViewsLow is number && data.expectedViewsLow >= 0))
+        && (!('expectedViewsHigh' in data) || (data.expectedViewsHigh is number && data.expectedViewsHigh >= 0))
+        && (!('modelVersionId' in data) || (data.modelVersionId is string && data.modelVersionId.size() <= 64))
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidTrendSnapshot(data, docId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'topicId', 'topicName', 'currentIndex',
+          'forecast6WeekIndex', 'direction', 'isSynthetic', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'topicId', 'topicName', 'currentIndex',
+          'forecast6WeekIndex', 'forecastDeltaPct', 'fourWeekGrowthPct',
+          'direction', 'confidencePct', 'confidenceLabel', 'isSynthetic', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.topicId is string && isValidId(data.topicId)
+        && data.topicName is string && data.topicName.size() <= 120
+        && data.currentIndex is number && data.currentIndex >= 0 && data.currentIndex <= 100
+        && data.forecast6WeekIndex is number && data.forecast6WeekIndex >= 0 && data.forecast6WeekIndex <= 100
+        && data.direction in ['Emerging', 'Rising', 'Stable', 'Declining']
+        && data.isSynthetic is bool
+        && (!('forecastDeltaPct' in data) || data.forecastDeltaPct is number)
+        && (!('fourWeekGrowthPct' in data) || data.fourWeekGrowthPct is number)
+        && (!('confidencePct' in data) || (data.confidencePct is number && data.confidencePct >= 0 && data.confidencePct <= 100))
+        && (!('confidenceLabel' in data) || data.confidenceLabel in ['High', 'Moderate', 'Low'])
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // --- Collection Rules ---
+    match /workspaces/{ownerId} {
+      allow get: if isValidId(ownerId) && isOwnerId(ownerId);
+      allow create: if isValidId(ownerId) && isOwnerId(ownerId) && isValidWorkspace(incoming(), ownerId);
+      allow update: if isValidId(ownerId) && isOwnerId(ownerId)
+        && isValidWorkspace(incoming(), ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'workspaceName', 'organization', 'managerRole', 'defaultBudget',
+          'demoModeNoticeAcknowledged', 'updatedAt'
+        ]);
+      allow delete: if isValidId(ownerId) && isOwnerId(ownerId);
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && isOwnerId(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(campaignId) && isVerifiedUser()
+        && isValidCampaign(incoming(), campaignId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(campaignId) && isOwnerId(existing().ownerId)
+        && existing().status != 'Approved'
+        && isValidCampaign(incoming(), campaignId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'brandName', 'status', 'totalBudget', 'totalSpend', 'remainingBudget',
+            'expectedViewsRaw', 'expectedViewsAdjusted', 'overlapDiscountPct',
+            'expectedViewsLow', 'expectedViewsHigh', 'expectedEngagements',
+            'blendedEngagementRate', 'blendedCpv', 'blendedCpe',
+            'modelVersionId', 'datasetVersion', 'overallConfidence',
+            'executiveSummary', 'rawBrief', 'primaryObjective', 'targetAudience',
+            'geography', 'productFocus', 'selectedCount', 'updatedAt'
+          ]))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(campaignId) && isOwnerId(existing().ownerId);
+
+      match /allocations/{creatorId} {
+        allow get: if isValidId(campaignId) && isValidId(creatorId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid && ownsCampaign(campaignId);
+        allow create: if isValidId(campaignId) && isValidId(creatorId) && isVerifiedUser()
+          && isValidAllocation(incoming(), campaignId, creatorId)
+          && ownsCampaign(campaignId);
+        allow update: if isValidId(campaignId) && isValidId(creatorId) && isOwnerId(existing().ownerId)
+          && isValidAllocation(incoming(), campaignId, creatorId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().campaignId == existing().campaignId
+          && incoming().creatorId == existing().creatorId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'posts', 'simulatedFeePerPost', 'totalSpend', 'budgetSharePct',
+            'expectedViewsAdjusted', 'expectedViewsLow', 'expectedViewsHigh',
+            'expectedEngagements', 'expectedEngRate', 'cpvInr', 'cpeInr',
+            'auditRiskLevel', 'anomalyScore', 'trendAlignmentPct',
+            'decisionConfidence', 'agentAgreement', 'updatedAt'
+          ])
+          && ownsCampaign(campaignId);
+        allow delete: if isValidId(campaignId) && isValidId(creatorId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+      }
+
+      match /audits/{creatorId} {
+        allow get: if isValidId(campaignId) && isValidId(creatorId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid && ownsCampaign(campaignId);
+        allow create: if isValidId(campaignId) && isValidId(creatorId) && isVerifiedUser()
+          && isValidAudit(incoming(), campaignId, creatorId)
+          && ownsCampaign(campaignId);
+        allow update: if isValidId(campaignId) && isValidId(creatorId) && isOwnerId(existing().ownerId)
+          && isValidAudit(incoming(), campaignId, creatorId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().campaignId == existing().campaignId
+          && incoming().creatorId == existing().creatorId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'anomalyScore', 'riskLevel', 'brandSuitabilityScore',
+            'dataCompletenessPct', 'summary', 'humanVerificationRecommended', 'updatedAt'
+          ])
+          && ownsCampaign(campaignId);
+        allow delete: if isValidId(campaignId) && isValidId(creatorId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+      }
+
+      match /revisions/{revisionId} {
+        allow get: if isValidId(campaignId) && isValidId(revisionId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid && ownsCampaign(campaignId);
+        allow create: if isValidId(campaignId) && isValidId(revisionId) && isVerifiedUser()
+          && isValidRevision(incoming(), campaignId, revisionId)
+          && ownsCampaign(campaignId);
+        // Immutable audit trail
+        allow update, delete: if false;
+      }
+
+      match /approvals/{approvalId} {
+        allow get: if isValidId(campaignId) && isValidId(approvalId) && ownsCampaign(campaignId) && isOwnerId(existing().ownerId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid && ownsCampaign(campaignId);
+        allow create: if isValidId(campaignId) && isValidId(approvalId) && isVerifiedUser()
+          && isValidApproval(incoming(), campaignId, approvalId)
+          && ownsCampaign(campaignId);
+        // Immutable approval history
+        allow update, delete: if false;
+      }
+    }
+
+    match /creators/{docId} {
+      allow get: if isValidId(docId) && isOwnerId(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(docId) && isVerifiedUser() && isValidCreatorSnapshot(incoming(), docId);
+      allow update: if isValidId(docId) && isOwnerId(existing().ownerId)
+        && isValidCreatorSnapshot(incoming(), docId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().creatorId == existing().creatorId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cohortLabel', 'primaryCategory', 'tier', 'region', 'followers',
+          'simulatedFeePerPost', 'isFeeSimulated', 'recentAvgViews',
+          'recentAvgEngagementRate', 'expectedViews', 'expectedEngagementRate',
+          'expectedViewsLow', 'expectedViewsHigh', 'modelVersionId', 'isSynthetic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isOwnerId(existing().ownerId);
+    }
+
+    match /trends/{docId} {
+      allow get: if isValidId(docId) && isOwnerId(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(docId) && isVerifiedUser() && isValidTrendSnapshot(incoming(), docId);
+      allow update: if isValidId(docId) && isOwnerId(existing().ownerId)
+        && isValidTrendSnapshot(incoming(), docId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().topicId == existing().topicId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'topicName', 'currentIndex', 'forecast6WeekIndex', 'forecastDeltaPct',
+          'fourWeekGrowthPct', 'direction', 'confidencePct', 'confidenceLabel',
+          'isSynthetic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isOwnerId(existing().ownerId);
+    }
+  }
+}

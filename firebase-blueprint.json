@@ -1,0 +1,231 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Owner-scoped SpendWise AI workspace configuration without PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "organization": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "managerRole": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "defaultBudget": { "type": "number" },
+        "demoModeNoticeAcknowledged": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workspaceName", "organization", "managerRole", "defaultBudget", "demoModeNoticeAcknowledged", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Persistent campaign summary document owned by a verified authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Draft", "In Review", "Approved"] },
+        "totalBudget": { "type": "number" },
+        "totalSpend": { "type": "number" },
+        "remainingBudget": { "type": "number" },
+        "expectedViewsRaw": { "type": "number" },
+        "expectedViewsAdjusted": { "type": "number" },
+        "overlapDiscountPct": { "type": "number" },
+        "expectedViewsLow": { "type": "number" },
+        "expectedViewsHigh": { "type": "number" },
+        "expectedEngagements": { "type": "number" },
+        "blendedEngagementRate": { "type": "number" },
+        "blendedCpv": { "type": "number" },
+        "blendedCpe": { "type": "number" },
+        "modelVersionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "datasetVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "isDemoMode": { "type": "boolean" },
+        "overallConfidence": { "type": "string", "enum": ["High", "Moderate", "Low"] },
+        "executiveSummary": { "type": "string", "maxLength": 2000 },
+        "rawBrief": { "type": "string", "maxLength": 2500 },
+        "primaryObjective": { "type": "string", "maxLength": 80 },
+        "targetAudience": { "type": "string", "maxLength": 200 },
+        "geography": { "type": "string", "maxLength": 160 },
+        "productFocus": { "type": "string", "maxLength": 200 },
+        "selectedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "brandName",
+        "status",
+        "totalBudget",
+        "totalSpend",
+        "remainingBudget",
+        "expectedViewsAdjusted",
+        "expectedEngagements",
+        "modelVersionId",
+        "datasetVersion",
+        "isDemoMode",
+        "selectedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Allocation": {
+      "title": "Allocation",
+      "description": "Budget allocation item stored under a campaign subcollection.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primaryCategory": { "type": "string", "maxLength": 64 },
+        "tier": { "type": "string", "enum": ["Emerging", "Mid-Tier", "Macro"] },
+        "posts": { "type": "integer" },
+        "simulatedFeePerPost": { "type": "number" },
+        "totalSpend": { "type": "number" },
+        "expectedViewsAdjusted": { "type": "number" },
+        "expectedViewsLow": { "type": "number" },
+        "expectedViewsHigh": { "type": "number" },
+        "expectedEngagements": { "type": "number" },
+        "expectedEngRate": { "type": "number" },
+        "cpvInr": { "type": "number" },
+        "auditRiskLevel": { "type": "string", "enum": ["Low", "Moderate", "Elevated"] },
+        "anomalyScore": { "type": "number" },
+        "decisionConfidence": { "type": "string", "enum": ["High", "Moderate", "Low"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "ownerId", "campaignId", "primaryCategory", "tier", "posts", "totalSpend", "expectedViewsAdjusted", "expectedEngagements", "auditRiskLevel", "updatedAt"]
+    },
+    "AuditSnapshot": {
+      "title": "AuditSnapshot",
+      "description": "Audit screening result stored under a campaign subcollection.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "anomalyScore": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Moderate", "Elevated"] },
+        "brandSuitabilityScore": { "type": "number" },
+        "dataCompletenessPct": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 600 },
+        "humanVerificationRecommended": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "ownerId", "campaignId", "anomalyScore", "riskLevel", "brandSuitabilityScore", "humanVerificationRecommended", "updatedAt"]
+    },
+    "CampaignRevision": {
+      "title": "CampaignRevision",
+      "description": "Immutable natural-language or optimizer revision log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revisionNumber": { "type": "integer" },
+        "instruction": { "type": "string", "maxLength": 1200 },
+        "interpretedAction": { "type": "string", "maxLength": 600 },
+        "previousBudget": { "type": "number" },
+        "newBudget": { "type": "number" },
+        "previousViews": { "type": "number" },
+        "newViews": { "type": "number" },
+        "narrativeResponse": { "type": "string", "maxLength": 2000 },
+        "modelVersionId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "campaignId", "revisionNumber", "instruction", "interpretedAction", "previousBudget", "newBudget", "modelVersionId", "createdAt"]
+    },
+    "ApprovalRecord": {
+      "title": "ApprovalRecord",
+      "description": "Immutable human review and approval record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 80 },
+        "decision": { "type": "string", "enum": ["Approved", "Changes Requested"] },
+        "note": { "type": "string", "maxLength": 800 },
+        "approvedBudget": { "type": "number" },
+        "selectedCreatorCount": { "type": "integer" },
+        "modelVersionId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "campaignId", "approvedBy", "decision", "approvedBudget", "selectedCreatorCount", "modelVersionId", "createdAt"]
+    },
+    "CreatorSnapshot": {
+      "title": "CreatorSnapshot",
+      "description": "Anonymized creator and ML prediction snapshot scoped to owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 180, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primaryCategory": { "type": "string", "maxLength": 64 },
+        "tier": { "type": "string", "enum": ["Emerging", "Mid-Tier", "Macro"] },
+        "followers": { "type": "number" },
+        "simulatedFeePerPost": { "type": "number" },
+        "expectedViews": { "type": "number" },
+        "expectedEngagementRate": { "type": "number" },
+        "modelVersionId": { "type": "string", "maxLength": 64 },
+        "isSynthetic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "creatorId", "primaryCategory", "tier", "followers", "simulatedFeePerPost", "expectedViews", "isSynthetic", "updatedAt"]
+    },
+    "TrendSnapshot": {
+      "title": "TrendSnapshot",
+      "description": "Topic trend forecast snapshot scoped to owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 180, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicName": { "type": "string", "maxLength": 120 },
+        "currentIndex": { "type": "number" },
+        "forecast6WeekIndex": { "type": "number" },
+        "forecastDeltaPct": { "type": "number" },
+        "direction": { "type": "string", "enum": ["Emerging", "Rising", "Stable", "Declining"] },
+        "confidencePct": { "type": "number" },
+        "isSynthetic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "topicId", "topicName", "currentIndex", "forecast6WeekIndex", "direction", "isSynthetic", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{ownerId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Per-user workspace preferences (non-PII)."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Owner-scoped campaign summaries."
+    },
+    "/campaigns/{campaignId}/allocations/{creatorId}": {
+      "schema": { "$ref": "#/entities/Allocation" },
+      "description": "Subcollection of creator budget allocations under a campaign."
+    },
+    "/campaigns/{campaignId}/audits/{creatorId}": {
+      "schema": { "$ref": "#/entities/AuditSnapshot" },
+      "description": "Subcollection of campaign-time audit findings."
+    },
+    "/campaigns/{campaignId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/CampaignRevision" },
+      "description": "Immutable subcollection of plan revisions."
+    },
+    "/campaigns/{campaignId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/ApprovalRecord" },
+      "description": "Immutable subcollection of manager approval history."
+    },
+    "/creators/{docId}": {
+      "schema": { "$ref": "#/entities/CreatorSnapshot" },
+      "description": "Owner-scoped anonymized creator & ML prediction snapshots."
+    },
+    "/trends/{docId}": {
+      "schema": { "$ref": "#/entities/TrendSnapshot" },
+      "description": "Owner-scoped topic trend forecast snapshots."
+    }
+  }
+}

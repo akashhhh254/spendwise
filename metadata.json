@@ -1,0 +1,6 @@
+{
+  "name": "SpendWise AI",
+  "description": "Every Creator. Every Rupee. Backed by Intelligence. Multi-agent creator campaign planning, ML forecasting, reliability auditing, and budget optimization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
